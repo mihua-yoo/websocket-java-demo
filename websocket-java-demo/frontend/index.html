@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>WebSocket Java Demo</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      font-family: Arial, "Microsoft YaHei", sans-serif;
+      background: #f5f7fb;
+      color: #172033;
+      padding: 24px;
+    }
+
+    main {
+      width: min(1100px, 100%);
+      margin: 0 auto;
+      background: #ffffff;
+      border: 1px solid #dbe3ef;
+      border-radius: 8px;
+      box-shadow: 0 12px 30px rgba(28, 45, 78, 0.08);
+      overflow: hidden;
+    }
+
+    header {
+      padding: 18px 20px;
+      border-bottom: 1px solid #e7edf6;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+
+    #status {
+      font-size: 14px;
+      color: #8b2d2d;
+    }
+
+    #status.connected {
+      color: #17663a;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      min-height: 620px;
+    }
+
+    .panel {
+      padding: 18px;
+      border-right: 1px solid #e7edf6;
+      background: #fbfcff;
+    }
+
+    .messages-panel {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .section {
+      padding-bottom: 18px;
+      margin-bottom: 18px;
+      border-bottom: 1px solid #e7edf6;
+    }
+
+    .section:last-child {
+      border-bottom: 0;
+      margin-bottom: 0;
+      padding-bottom: 0;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 15px;
+    }
+
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+      color: #526175;
+    }
+
+    input,
+    select,
+    textarea {
+      width: 100%;
+      border: 1px solid #c8d4e6;
+      border-radius: 6px;
+      font: inherit;
+      background: #ffffff;
+    }
+
+    input,
+    select {
+      height: 38px;
+      padding: 0 10px;
+    }
+
+    textarea {
+      min-height: 72px;
+      resize: vertical;
+      padding: 10px;
+    }
+
+    button {
+      height: 38px;
+      padding: 0 14px;
+      border: 0;
+      border-radius: 6px;
+      background: #2563eb;
+      color: #ffffff;
+      font-size: 14px;
+      cursor: pointer;
+    }
+
+    button.secondary {
+      background: #4b5563;
+    }
+
+    button:disabled {
+      background: #a7b3c7;
+      cursor: not-allowed;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+
+    .hint {
+      margin: 8px 0 0;
+      font-size: 12px;
+      color: #6b7280;
+      line-height: 1.5;
+    }
+
+    #messages {
+      flex: 1;
+      padding: 16px 20px;
+      overflow-y: auto;
+      background: #ffffff;
+      line-height: 1.6;
+      white-space: pre-wrap;
+      font-family: Consolas, "Microsoft YaHei", monospace;
+      font-size: 14px;
+    }
+
+    @media (max-width: 820px) {
+      body {
+        padding: 12px;
+      }
+
+      .layout {
+        grid-template-columns: 1fr;
+      }
+
+      .panel {
+        border-right: 0;
+        border-bottom: 1px solid #e7edf6;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>WebSocket 鉴权 / 单聊 / 群聊 / 房间 Demo</h1>
+      <span id="status">未连接</span>
+    </header>
+
+    <div class="layout">
+      <aside class="panel">
+        <section class="section">
+          <h2>连接身份</h2>
+          <label for="tokenSelect">query token</label>
+          <select id="tokenSelect">
+            <option value="alice-token">alice-token -> alice</option>
+            <option value="bob-token">bob-token -> bob</option>
+            <option value="carol-token">carol-token -> carol</option>
+            <option value="bad-token">bad-token -> 鉴权失败</option>
+          </select>
+          <div class="actions">
+            <button id="connectButton" type="button">连接</button>
+            <button id="disconnectButton" class="secondary" type="button" disabled>断开</button>
+          </div>
+          <p class="hint">打开多个浏览器窗口，分别选择不同 token，可以模拟多个用户在线。</p>
+        </section>
+
+        <section class="section">
+          <h2>单聊</h2>
+          <label for="directUser">接收人</label>
+          <select id="directUser">
+            <option value="alice">alice</option>
+            <option value="bob">bob</option>
+            <option value="carol">carol</option>
+          </select>
+          <label for="directText">消息内容</label>
+          <textarea id="directText" placeholder="发给某个在线用户"></textarea>
+          <div class="actions">
+            <button class="send-action" id="sendDirectButton" type="button" disabled>发送单聊</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>群聊</h2>
+          <label for="groupSelect">固定群</label>
+          <select id="groupSelect">
+            <option value="dispatch">dispatch：alice / bob / carol</option>
+            <option value="station-a">station-a：alice / bob</option>
+            <option value="station-b">station-b：carol</option>
+          </select>
+          <label for="groupText">消息内容</label>
+          <textarea id="groupText" placeholder="发给固定群成员"></textarea>
+          <div class="actions">
+            <button class="send-action" id="sendGroupButton" type="button" disabled>发送群聊</button>
+          </div>
+        </section>
+
+        <section class="section">
+          <h2>房间</h2>
+          <div class="row">
+            <div>
+              <label for="roomInput">房间 ID</label>
+              <input id="roomInput" value="room-1" />
+            </div>
+            <div>
+              <label>&nbsp;</label>
+              <div class="actions">
+                <button class="send-action" id="joinRoomButton" type="button" disabled>加入</button>
+                <button class="send-action secondary" id="leaveRoomButton" type="button" disabled>离开</button>
+              </div>
+            </div>
+          </div>
+          <label for="roomText">消息内容</label>
+          <textarea id="roomText" placeholder="只发给同一个房间里的连接"></textarea>
+          <div class="actions">
+            <button class="send-action" id="sendRoomButton" type="button" disabled>发送房间消息</button>
+          </div>
+        </section>
+      </aside>
+
+      <section class="messages-panel">
+        <div id="messages"></div>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const statusEl = document.querySelector("#status");
+    const messagesEl = document.querySelector("#messages");
+    const tokenSelectEl = document.querySelector("#tokenSelect");
+    const connectButtonEl = document.querySelector("#connectButton");
+    const disconnectButtonEl = document.querySelector("#disconnectButton");
+    const sendActionEls = document.querySelectorAll(".send-action");
+
+    const directUserEl = document.querySelector("#directUser");
+    const directTextEl = document.querySelector("#directText");
+    const sendDirectButtonEl = document.querySelector("#sendDirectButton");
+
+    const groupSelectEl = document.querySelector("#groupSelect");
+    const groupTextEl = document.querySelector("#groupText");
+    const sendGroupButtonEl = document.querySelector("#sendGroupButton");
+
+    const roomInputEl = document.querySelector("#roomInput");
+    const roomTextEl = document.querySelector("#roomText");
+    const joinRoomButtonEl = document.querySelector("#joinRoomButton");
+    const leaveRoomButtonEl = document.querySelector("#leaveRoomButton");
+    const sendRoomButtonEl = document.querySelector("#sendRoomButton");
+
+    let socket = null;
+    let reconnectTimer = null;
+    let manualClose = false;
+
+    connectButtonEl.addEventListener("click", () => {
+      manualClose = false;
+      connect();
+    });
+
+    disconnectButtonEl.addEventListener("click", () => {
+      manualClose = true;
+      clearReconnectTimer();
+      if (socket) {
+        socket.close();
+      }
+    });
+
+    sendDirectButtonEl.addEventListener("click", () => {
+      sendMessage({
+        type: "direct",
+        toUser: directUserEl.value,
+        content: directTextEl.value
+      });
+      directTextEl.value = "";
+    });
+
+    sendGroupButtonEl.addEventListener("click", () => {
+      sendMessage({
+        type: "group",
+        groupId: groupSelectEl.value,
+        content: groupTextEl.value
+      });
+      groupTextEl.value = "";
+    });
+
+    joinRoomButtonEl.addEventListener("click", () => {
+      sendMessage({
+        type: "joinRoom",
+        roomId: roomInputEl.value
+      });
+    });
+
+    leaveRoomButtonEl.addEventListener("click", () => {
+      sendMessage({
+        type: "leaveRoom",
+        roomId: roomInputEl.value
+      });
+    });
+
+    sendRoomButtonEl.addEventListener("click", () => {
+      sendMessage({
+        type: "room",
+        roomId: roomInputEl.value,
+        content: roomTextEl.value
+      });
+      roomTextEl.value = "";
+    });
+
+    function connect() {
+      clearReconnectTimer();
+
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        addMessage("当前已经连接，无需重复连接。");
+        return;
+      }
+
+      const token = encodeURIComponent(tokenSelectEl.value);
+      const url = `ws://localhost:8084/ws/chat?token=${token}`;
+
+      statusEl.textContent = "正在连接";
+      statusEl.classList.remove("connected");
+      setConnectedControls(false);
+      addMessage(`尝试连接：${url}`);
+
+      socket = new WebSocket(url);
+
+      socket.addEventListener("open", () => {
+        statusEl.textContent = "已连接";
+        statusEl.classList.add("connected");
+        setConnectedControls(true);
+      });
+
+      socket.addEventListener("message", (event) => {
+        let message;
+
+        try {
+          message = JSON.parse(event.data);
+        } catch (error) {
+          addMessage(`收到非 JSON 消息：${event.data}`);
+          return;
+        }
+
+        renderMessage(message);
+      });
+
+      socket.addEventListener("close", (event) => {
+        statusEl.textContent = "连接已关闭";
+        statusEl.classList.remove("connected");
+        setConnectedControls(false);
+        addMessage(`连接关闭：code=${event.code}`);
+
+        if (!manualClose && event.code !== 1008) {
+          scheduleReconnect();
+        }
+      });
+
+      socket.addEventListener("error", () => {
+        console.log("WebSocket 连接出错，等待 close 事件后处理。");
+      });
+    }
+
+    function sendMessage(message) {
+      if (!socket || socket.readyState !== WebSocket.OPEN) {
+        addMessage("连接不可用，不能发送消息。");
+        return;
+      }
+
+      socket.send(JSON.stringify(message));
+    }
+
+    function renderMessage(message) {
+      if (message.type === "system") {
+        addMessage(`${message.time} [系统] ${message.content}`);
+        return;
+      }
+
+      if (message.type === "error") {
+        addMessage(`${message.time} [错误] ${message.content}`);
+        return;
+      }
+
+      if (message.type === "direct") {
+        addMessage(`${message.time} [单聊] ${message.user} -> ${message.toUser}: ${message.content}`);
+        return;
+      }
+
+      if (message.type === "group") {
+        addMessage(`${message.time} [群聊:${message.groupId}] ${message.user}: ${message.content}`);
+        return;
+      }
+
+      if (message.type === "room") {
+        addMessage(`${message.time} [房间:${message.roomId}] ${message.user}: ${message.content}`);
+        return;
+      }
+
+      if (message.type === "pong") {
+        console.log("收到心跳响应", message.time);
+      }
+    }
+
+    function scheduleReconnect() {
+      if (reconnectTimer) {
+        return;
+      }
+
+      statusEl.textContent = "连接已关闭，3 秒后重连";
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, 3000);
+    }
+
+    function clearReconnectTimer() {
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+    }
+
+    function setConnectedControls(connected) {
+      connectButtonEl.disabled = connected;
+      disconnectButtonEl.disabled = !connected;
+      tokenSelectEl.disabled = connected;
+      sendActionEls.forEach((button) => {
+        button.disabled = !connected;
+      });
+    }
+
+    function addMessage(text) {
+      messagesEl.textContent += text + "\n";
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    setInterval(() => {
+      if (socket && socket.readyState === WebSocket.OPEN) {
+        sendMessage({ type: "ping" });
+      }
+    }, 10000);
+  </script>
+</body>
+</html>
