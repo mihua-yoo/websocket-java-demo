@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.concurrent.atomic.AtomicLong;
 import javax.websocket.CloseReason;
 import javax.websocket.OnClose;
 import javax.websocket.OnError;
@@ -29,6 +30,7 @@ import org.springframework.stereotype.Component;
 public class ChatWebSocketEndpoint {
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm:ss");
     private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final AtomicLong SERVER_SEQ = new AtomicLong(1);
 
     /*
      * Demo 用的 token 白名单。
@@ -58,6 +60,13 @@ public class ChatWebSocketEndpoint {
      * 房间更像“当前正在关注同一个场景的人”，用户进入页面/房间后加入，离开后退出。
      */
     private static final Map<String, Set<Session>> ROOM_SESSIONS = new ConcurrentHashMap<String, Set<Session>>();
+
+    /*
+     * 学习用去重集合：记录已经处理过的业务 messageId。
+     *
+     * 真实项目里通常会把 messageId 存到 Redis 或数据库，并设置过期时间。
+     */
+    private static final Set<String> PROCESSED_MESSAGE_IDS = ConcurrentHashMap.newKeySet();
 
     @OnOpen
     public void onOpen(Session session) throws IOException {
@@ -149,14 +158,23 @@ public class ChatWebSocketEndpoint {
             return;
         }
 
+        if (isDuplicate(clientMessage, session)) {
+            return;
+        }
+
         ServerMessage serverMessage = newMessage("direct", username, safeContent(clientMessage.getContent()));
+        serverMessage.setMessageId(clientMessage.getMessageId());
+        serverMessage.setServerSeq(nextServerSeq());
         serverMessage.setToUser(toUser);
 
-        sendToUser(toUser, toJson(serverMessage));
+        String json = toJson(serverMessage);
+        sendToUser(toUser, json);
 
         if (!username.equals(toUser)) {
-            sendToUser(username, toJson(serverMessage));
+            sendToUser(username, json);
         }
+
+        sendAck(session, clientMessage, serverMessage.getServerSeq(), "单聊消息已处理");
     }
 
     private static void handleGroupMessage(String username, ClientMessage clientMessage, Session session) {
@@ -173,13 +191,21 @@ public class ChatWebSocketEndpoint {
             return;
         }
 
+        if (isDuplicate(clientMessage, session)) {
+            return;
+        }
+
         ServerMessage serverMessage = newMessage("group", username, safeContent(clientMessage.getContent()));
+        serverMessage.setMessageId(clientMessage.getMessageId());
+        serverMessage.setServerSeq(nextServerSeq());
         serverMessage.setGroupId(groupId);
 
         String json = toJson(serverMessage);
         for (String member : members) {
             sendToUser(member, json);
         }
+
+        sendAck(session, clientMessage, serverMessage.getServerSeq(), "群聊消息已处理");
     }
 
     private static void handleJoinRoom(String username, ClientMessage clientMessage, Session session) {
@@ -217,9 +243,41 @@ public class ChatWebSocketEndpoint {
             return;
         }
 
+        if (isDuplicate(clientMessage, session)) {
+            return;
+        }
+
         ServerMessage serverMessage = newMessage("room", username, safeContent(clientMessage.getContent()));
+        serverMessage.setMessageId(clientMessage.getMessageId());
+        serverMessage.setServerSeq(nextServerSeq());
         serverMessage.setRoomId(roomId);
         sendToRoom(roomId, toJson(serverMessage));
+        sendAck(session, clientMessage, serverMessage.getServerSeq(), "房间消息已处理");
+    }
+
+    private static boolean isDuplicate(ClientMessage clientMessage, Session session) {
+        String messageId = safeContent(clientMessage.getMessageId());
+
+        if (messageId.length() == 0) {
+            sendTo(session, errorJson("业务消息缺少 messageId"));
+            return true;
+        }
+
+        if (!PROCESSED_MESSAGE_IDS.add(messageId)) {
+            ServerMessage ack = newMessage("ack", "system", "重复消息已忽略");
+            ack.setMessageId(messageId);
+            sendTo(session, toJson(ack));
+            return true;
+        }
+
+        return false;
+    }
+
+    private static void sendAck(Session session, ClientMessage clientMessage, Long serverSeq, String content) {
+        ServerMessage ack = newMessage("ack", "system", content);
+        ack.setMessageId(clientMessage.getMessageId());
+        ack.setServerSeq(serverSeq);
+        sendTo(session, toJson(ack));
     }
 
     private static void sendToUser(String username, String message) {
@@ -334,6 +392,10 @@ public class ChatWebSocketEndpoint {
 
     private static ServerMessage newMessage(String type, String user, String content) {
         return new ServerMessage(type, user, content, now());
+    }
+
+    private static Long nextServerSeq() {
+        return SERVER_SEQ.getAndIncrement();
     }
 
     private static String systemJson(String content) {

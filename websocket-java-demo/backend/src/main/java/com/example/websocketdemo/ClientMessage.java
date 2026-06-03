@@ -2,6 +2,7 @@ package com.example.websocketdemo;
 
 public class ClientMessage {
     private String type;
+    private String messageId;
     private String content;
     private String toUser;
     private String groupId;
@@ -13,6 +14,14 @@ public class ClientMessage {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getMessageId() {
+        return messageId;
+    }
+
+    public void setMessageId(String messageId) {
+        this.messageId = messageId;
     }
 
     public String getContent() {

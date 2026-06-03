@@ -293,6 +293,8 @@
     let socket = null;
     let reconnectTimer = null;
     let manualClose = false;
+    let clientSeq = 1;
+    const pendingMessages = new Map();
 
     connectButtonEl.addEventListener("click", () => {
       manualClose = false;
@@ -308,7 +310,7 @@
     });
 
     sendDirectButtonEl.addEventListener("click", () => {
-      sendMessage({
+      sendBusinessMessage({
         type: "direct",
         toUser: directUserEl.value,
         content: directTextEl.value
@@ -317,7 +319,7 @@
     });
 
     sendGroupButtonEl.addEventListener("click", () => {
-      sendMessage({
+      sendBusinessMessage({
         type: "group",
         groupId: groupSelectEl.value,
         content: groupTextEl.value
@@ -340,7 +342,7 @@
     });
 
     sendRoomButtonEl.addEventListener("click", () => {
-      sendMessage({
+      sendBusinessMessage({
         type: "room",
         roomId: roomInputEl.value,
         content: roomTextEl.value
@@ -410,6 +412,18 @@
       socket.send(JSON.stringify(message));
     }
 
+    function sendBusinessMessage(message) {
+      const messageId = createMessageId();
+      const fullMessage = {
+        ...message,
+        messageId
+      };
+
+      pendingMessages.set(messageId, fullMessage);
+      addMessage(`[发送中] messageId=${messageId} type=${message.type}`);
+      sendMessage(fullMessage);
+    }
+
     function renderMessage(message) {
       if (message.type === "system") {
         addMessage(`${message.time} [系统] ${message.content}`);
@@ -422,17 +436,23 @@
       }
 
       if (message.type === "direct") {
-        addMessage(`${message.time} [单聊] ${message.user} -> ${message.toUser}: ${message.content}`);
+        addMessage(`${message.time} #${message.serverSeq} [单聊] ${message.user} -> ${message.toUser}: ${message.content}`);
         return;
       }
 
       if (message.type === "group") {
-        addMessage(`${message.time} [群聊:${message.groupId}] ${message.user}: ${message.content}`);
+        addMessage(`${message.time} #${message.serverSeq} [群聊:${message.groupId}] ${message.user}: ${message.content}`);
         return;
       }
 
       if (message.type === "room") {
-        addMessage(`${message.time} [房间:${message.roomId}] ${message.user}: ${message.content}`);
+        addMessage(`${message.time} #${message.serverSeq} [房间:${message.roomId}] ${message.user}: ${message.content}`);
+        return;
+      }
+
+      if (message.type === "ack") {
+        pendingMessages.delete(message.messageId);
+        addMessage(`${message.time} [ACK] messageId=${message.messageId} serverSeq=${message.serverSeq || "-"} ${message.content}`);
         return;
       }
 
@@ -472,6 +492,11 @@
     function addMessage(text) {
       messagesEl.textContent += text + "\n";
       messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function createMessageId() {
+      const seq = clientSeq++;
+      return `${tokenSelectEl.value}-${Date.now()}-${seq}`;
     }
 
     setInterval(() => {

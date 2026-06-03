@@ -1,0 +1,4 @@
+backend/.m2/
+backend/target/
+backend/server*.log
+.idea/

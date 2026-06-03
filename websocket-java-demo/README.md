@@ -71,6 +71,7 @@ carol-token -> carol
 ```json
 {
   "type": "direct",
+  "messageId": "alice-token-1710000000000-1",
   "toUser": "bob",
   "content": "hello"
 }
@@ -81,6 +82,7 @@ carol-token -> carol
 ```json
 {
   "type": "group",
+  "messageId": "alice-token-1710000000000-2",
   "groupId": "dispatch",
   "content": "hello group"
 }
@@ -100,6 +102,7 @@ carol-token -> carol
 ```json
 {
   "type": "room",
+  "messageId": "alice-token-1710000000000-3",
   "roomId": "room-1",
   "content": "hello room"
 }
@@ -112,6 +115,27 @@ carol-token -> carol
   "type": "ping"
 }
 ```
+
+## 消息确认、顺序和去重
+
+这个 demo 也演示了三个真实项目里常见的概念。
+
+`messageId`：前端发送业务消息时生成的唯一 ID，用来标识“这是哪一条消息”。
+
+`ack`：后端处理成功后返回确认消息，表示这条消息已经被服务端处理。
+
+```json
+{
+  "type": "ack",
+  "messageId": "alice-token-1710000000000-1",
+  "serverSeq": 1,
+  "content": "单聊消息已处理"
+}
+```
+
+`serverSeq`：后端给已经确认处理的业务消息生成的递增序号，用来表示服务端确认后的顺序。
+
+去重：后端会记录已经处理过的 `messageId`。如果同一个 `messageId` 再发一次，后端会返回 ack，但不会重复广播业务消息。
 
 ## 代码入口
 

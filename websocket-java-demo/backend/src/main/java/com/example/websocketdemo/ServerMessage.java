@@ -2,6 +2,8 @@ package com.example.websocketdemo;
 
 public class ServerMessage {
     private String type;
+    private String messageId;
+    private Long serverSeq;
     private String user;
     private String content;
     private String time;
@@ -22,6 +24,22 @@ public class ServerMessage {
 
     public void setType(String type) {
         this.type = type;
+    }
+
+    public String getMessageId() {
+        return messageId;
+    }
+
+    public void setMessageId(String messageId) {
+        this.messageId = messageId;
+    }
+
+    public Long getServerSeq() {
+        return serverSeq;
+    }
+
+    public void setServerSeq(Long serverSeq) {
+        this.serverSeq = serverSeq;
     }
 
     public String getUser() {
